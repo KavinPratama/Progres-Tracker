@@ -38,34 +38,59 @@ function Icon({ name, size = 20, className = '' }: { name: IconName; size?: numb
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className}><path d={paths[name]} /></svg>
 }
 
-type Exercise = { name: string; muscle: string; target: string; pattern: string; kg: number; reps: number; rest: number; note: string }
-const upper: Exercise[] = [
-  { name: 'Barbell Bench Press', muscle: 'Dada', target: 'Pektoralis mayor', pattern: 'Dorong horizontal', kg: 65, reps: 8, rest: 120, note: 'Jaga kaki menapak dan gunakan rentang gerak yang nyaman bagi bahu. Tambah beban setelah mencapai target repetisi dengan teknik yang konsisten.' },
-  { name: 'Lat Pulldown', muscle: 'Punggung', target: 'Latissimus dorsi', pattern: 'Tarik vertikal', kg: 55, reps: 10, rest: 120, note: 'Arahkan siku ke bawah dan kembalikan beban dengan terkendali. Hindari mengayun untuk menyelesaikan repetisi.' },
-  { name: 'Dumbbell Shoulder Press', muscle: 'Bahu', target: 'Deltoid anterior', pattern: 'Dorong vertikal', kg: 20, reps: 10, rest: 120, note: 'Gunakan pegangan dan rentang gerak yang nyaman. Jaga rusuk dan panggul tetap stabil saat mendorong.' },
-  { name: 'Cable Lateral Raise', muscle: 'Bahu', target: 'Deltoid lateral', pattern: 'Abduksi bahu', kg: 9, reps: 14, rest: 90, note: 'Pandu gerakan dengan siku dan kurangi ayunan badan. Tidak perlu menaikkan lengan melewati rentang yang nyaman.' },
-  { name: 'Triceps Pushdown', muscle: 'Lengan', target: 'Trisep brakii', pattern: 'Ekstensi siku', kg: 23, reps: 12, rest: 90, note: 'Pertahankan posisi lengan atas dan kendalikan gerakan kembali. Gunakan beban yang tidak memaksamu mengayun.' },
+type Exercise = { name: string; muscle: string; target: string; pattern: string; kg: number; reps: number; rest: number; sets?: number; note: string }
+const pushDay: Exercise[] = [
+  { name: 'Barbell Bench Press', muscle: 'Dada', target: 'Dada tengah (Sternal)', pattern: 'Dorong horizontal', kg: 50, reps: 8, rest: 150, sets: 3, note: 'Jaga kaki menapak dan gunakan rentang gerak yang nyaman bagi bahu. Tambah beban setelah mencapai target repetisi dengan teknik yang konsisten.' },
+  { name: 'Incline Dumbbell Press', muscle: 'Dada', target: 'Dada atas (Clavicular)', pattern: 'Dorong miring', kg: 20, reps: 10, rest: 120, sets: 3, note: 'Atur bangku 30 derajat untuk mengaktifkan dada atas tanpa membebani bahu depan secara berlebihan.' },
+  { name: 'Dumbbell Lateral Raise', muscle: 'Bahu', target: 'Deltoid lateral', pattern: 'Abduksi bahu', kg: 8, reps: 12, rest: 75, sets: 3, note: 'Gunakan beban yang terkontrol dan arahkan siku sedikit ke depan tanpa mengayun badan.' },
+  { name: 'Overhead Cable Triceps Extension', muscle: 'Lengan', target: 'Trisep (Long Head)', pattern: 'Ekstensi overhead', kg: 17.5, reps: 12, rest: 75, sets: 3, note: 'Posisi lengan di atas kepala memberi regangan maksimal pada long head trisep untuk hipertrofi optimal.' },
 ]
-const lower: Exercise[] = [
-  { name: 'Barbell Squat', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 85, reps: 8, rest: 150, note: 'Turun sejauh yang bisa dikendalikan dengan kaki stabil. Gunakan rak pengaman jika berlatih tanpa pendamping.' },
-  { name: 'Romanian Deadlift', muscle: 'Kaki', target: 'Hamstring & glute', pattern: 'Hip hinge', kg: 70, reps: 8, rest: 150, note: 'Dorong pinggul ke belakang dengan lutut sedikit menekuk. Hentikan penurunan saat regangan hamstring membatasi gerak.' },
-  { name: 'Leg Press', muscle: 'Kaki', target: 'Kuadrisep', pattern: 'Dominan lutut', kg: 85, reps: 10, rest: 120, note: 'Pertahankan panggul menempel pada sandaran. Batasi kedalaman sebelum posisi panggul mulai berubah.' },
-  { name: 'Lying Leg Curl', muscle: 'Kaki', target: 'Hamstring', pattern: 'Fleksi lutut', kg: 30, reps: 10, rest: 90, note: 'Jaga pinggul tetap menempel pada bantalan. Kembalikan beban perlahan tanpa melepas tegangan secara mendadak.' },
+const pullDay: Exercise[] = [
+  { name: 'Wide-Grip Lat Pulldown', muscle: 'Punggung', target: 'Latissimus dorsi', pattern: 'Tarik vertikal', kg: 45, reps: 10, rest: 120, sets: 3, note: 'Arahkan siku ke bawah menuju pinggul dan kembalikan beban dengan terkendali.' },
+  { name: 'Seated Cable Row', muscle: 'Punggung', target: 'Punggung tengah & romboid', pattern: 'Tarik horizontal', kg: 45, reps: 10, rest: 120, sets: 3, note: 'Tarik siku ke belakang tanpa mengayun. Biarkan tulang belikat bergerak secara alami.' },
+  { name: 'Rope Face Pull', muscle: 'Bahu', target: 'Deltoid posterior', pattern: 'Tarik bahu belakang', kg: 17.5, reps: 15, rest: 75, sets: 3, note: 'Tarik tali ke arah dahi dengan rotasi eksternal bahu untuk menjaga postur dan kesehatan bahu.' },
+  { name: 'Incline Dumbbell Curl', muscle: 'Lengan', target: 'Bisep (Long Head)', pattern: 'Fleksi siku', kg: 10, reps: 12, rest: 75, sets: 3, note: 'Posisi bahu di belakang badan memberi regangan penuh pada bisep tanpa momentum.' },
 ]
-const catalog: Exercise[] = [...upper, ...lower,
-  { name: 'Dumbbell Bench Press', muscle: 'Dada', target: 'Pektoralis mayor', pattern: 'Dorong horizontal', kg: 0, reps: 10, rest: 120, note: 'Cari lintasan yang nyaman untuk bahu dan kendalikan dumbbell saat turun.' },
-  { name: 'Seated Cable Row', muscle: 'Punggung', target: 'Romboid & latissimus', pattern: 'Tarik horizontal', kg: 0, reps: 10, rest: 120, note: 'Tarik siku ke belakang tanpa mengayun. Biarkan tulang belikat bergerak secara alami.' },
-  { name: 'Neutral-Grip Pulldown', muscle: 'Punggung', target: 'Latissimus dorsi', pattern: 'Tarik vertikal', kg: 0, reps: 10, rest: 120, note: 'Pertahankan gerakan terkendali dan pilih pegangan yang nyaman untuk siku dan bahu.' },
-  { name: 'Dumbbell Lateral Raise', muscle: 'Bahu', target: 'Deltoid lateral', pattern: 'Abduksi bahu', kg: 0, reps: 12, rest: 90, note: 'Gunakan beban ringan agar badan tetap stabil. Fokus pada gerak bahu, bukan momentum.' },
-  { name: 'Dumbbell Curl', muscle: 'Lengan', target: 'Bisep brakii', pattern: 'Fleksi siku', kg: 0, reps: 12, rest: 90, note: 'Tekuk siku tanpa mendorong bahu ke depan. Turunkan dumbbell secara terkendali.' },
-  { name: 'Goblet Squat', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 0, reps: 10, rest: 120, note: 'Pegang beban dekat dada dan gunakan kedalaman yang bisa kamu kendalikan.' },
+const lowerDay: Exercise[] = [
+  { name: 'Hack Squat', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 60, reps: 8, rest: 150, sets: 3, note: 'Turun sejauh yang bisa dikendalikan dengan kaki stabil untuk stimulus kuadrisep maksimal.' },
+  { name: 'Barbell Romanian Deadlift', muscle: 'Kaki', target: 'Hamstring & glute', pattern: 'Hip hinge', kg: 60, reps: 10, rest: 150, sets: 3, note: 'Dorong pinggul ke belakang dengan lutut sedikit menekuk. Hentikan penurunan saat regangan hamstring maksimal.' },
+  { name: 'Leg Extension', muscle: 'Kaki', target: 'Kuadrisep (Rectus Femoris)', pattern: 'Ekstensi lutut', kg: 40, reps: 12, rest: 90, sets: 3, note: 'Gerakan isolasi kuadrisep yang efektif melatih rectus femoris tanpa kelelahan sistemik berlebih.' },
+  { name: 'Seated Leg Curl', muscle: 'Kaki', target: 'Hamstring', pattern: 'Fleksi lutut', kg: 35, reps: 12, rest: 90, sets: 3, note: 'Posisi duduk membuat hamstring lebih teregang dibanding posisi tengkurap.' },
+  { name: 'Standing Calf Raise', muscle: 'Kaki', target: 'Betis (Gastrocnemius)', pattern: 'Plantar fleksi', kg: 45, reps: 15, rest: 75, sets: 3, note: 'Beri jeda 1–2 detik di posisi terbawah agar regangan betis optimal dan tidak memantul.' },
 ]
+const upperDay: Exercise[] = [
+  { name: 'Machine Chest Press', muscle: 'Dada', target: 'Dada tengah (Sternal)', pattern: 'Dorong horizontal', kg: 45, reps: 10, rest: 120, sets: 3, note: 'Stabilitas mesin memudahkan fokus mendorong mendekati failure dengan aman.' },
+  { name: 'Chest-Supported Row', muscle: 'Punggung', target: 'Punggung atas & tengah', pattern: 'Tarik horizontal', kg: 40, reps: 10, rest: 120, sets: 3, note: 'Sandaran dada menghilangkan beban punggung bawah sehingga pemulihan lebih cepat.' },
+  { name: 'Seated Dumbbell Shoulder Press', muscle: 'Bahu', target: 'Deltoid anterior', pattern: 'Dorong vertikal', kg: 18, reps: 10, rest: 120, sets: 2, note: 'Gunakan rentang gerak nyaman dan jaga rusuk serta panggul tetap stabil.' },
+  { name: 'Neutral-Grip Pulldown', muscle: 'Punggung', target: 'Latissimus dorsi', pattern: 'Tarik vertikal', kg: 45, reps: 10, rest: 120, sets: 2, note: 'Pegangan netral lebih ramah untuk pergelangan tangan dan sendi bahu.' },
+  { name: 'Cable Lateral Raise', muscle: 'Bahu', target: 'Deltoid lateral', pattern: 'Abduksi bahu', kg: 5, reps: 15, rest: 75, sets: 3, note: 'Kabel menjaga ketegangan konstan dari posisi bawah hingga puncak gerakan.' },
+  { name: 'Dumbbell Hammer Curl', muscle: 'Lengan', target: 'Brachialis & lengan bawah', pattern: 'Fleksi netral', kg: 12, reps: 12, rest: 75, sets: 2, note: 'Menargetkan brachialis dan brachioradialis untuk ketebalan lengan.' },
+  { name: 'Cable Rope Triceps Pushdown', muscle: 'Lengan', target: 'Trisep (Lateral & Medial)', pattern: 'Ekstensi siku', kg: 20, reps: 12, rest: 75, sets: 2, note: 'Pertahankan siku diam di samping badan dan kendalikan fase turunnya.' },
+]
+const fullbodyDay: Exercise[] = [
+  { name: 'Leg Press', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 100, reps: 10, rest: 120, sets: 3, note: 'Pertahankan panggul menempel pada sandaran untuk stimulus kaki dengan kelelahan rendah.' },
+  { name: 'Dumbbell Romanian Deadlift', muscle: 'Kaki', target: 'Hamstring & glute', pattern: 'Hip hinge', kg: 22.5, reps: 12, rest: 120, sets: 3, note: 'Jaga dumbbell tetap dekat paha saat mendorong pinggul ke belakang.' },
+  { name: 'Pec Deck Fly', muscle: 'Dada', target: 'Dada tengah (Isolasi)', pattern: 'Adduksi dada', kg: 35, reps: 12, rest: 90, sets: 3, note: 'Isolasi dada tanpa kelelahan trisep, ideal untuk penutup volume mingguan.' },
+  { name: 'Single-Arm Dumbbell Row', muscle: 'Punggung', target: 'Latissimus unilateral', pattern: 'Tarik horizontal', kg: 20, reps: 12, rest: 90, sets: 3, note: 'Latihan satu sisi membantu menyeimbangkan kekuatan kiri dan kanan.' },
+  { name: 'Dumbbell Lateral Raise', muscle: 'Bahu', target: 'Deltoid lateral', pattern: 'Abduksi bahu', kg: 8, reps: 15, rest: 75, sets: 2, note: 'Tambahan volume ringan untuk bahu samping di akhir minggu.' },
+  { name: 'Hanging Knee Raise', muscle: 'Lengan', target: 'Perut (Rectus Abdominis)', pattern: 'Fleksi tulang belakang', kg: 0, reps: 15, rest: 60, sets: 2, note: 'Gulung panggul ke atas saat mengangkat lutut agar otot perut bekerja penuh.' },
+]
+const catalogMap = new Map<string, Exercise>()
+for (const ex of [...pushDay, ...pullDay, ...lowerDay, ...upperDay, ...fullbodyDay,
+  { name: 'Dumbbell Bench Press', muscle: 'Dada', target: 'Dada tengah', pattern: 'Dorong horizontal', kg: 20, reps: 10, rest: 120, note: 'Cari lintasan yang nyaman untuk bahu dan kendalikan dumbbell saat turun.' },
+  { name: 'Barbell Squat', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 60, reps: 8, rest: 150, note: 'Turun sejauh yang bisa dikendalikan dengan kaki stabil.' },
+  { name: 'Dumbbell Curl', muscle: 'Lengan', target: 'Bisep brakii', pattern: 'Fleksi siku', kg: 10, reps: 12, rest: 90, note: 'Tekuk siku tanpa mendorong bahu ke depan.' },
+]) {
+  if (!catalogMap.has(ex.name)) catalogMap.set(ex.name, ex)
+}
+const catalog: Exercise[] = Array.from(catalogMap.values())
 const exerciseInfo = (name: string) => catalog.find(exercise => exercise.name === name)
 const plans = [
-  { name: 'Upper Body A', split: 'Upper A', emphasis: 'Dada & Punggung', focus: 'Dada, punggung, dan bahu', day: 'Senin', minutes: 55, exercises: upper },
-  { name: 'Lower Body A', split: 'Lower A', emphasis: 'Kuadrisep & Glute', focus: 'Kuadrisep, hamstring, dan glute', day: 'Selasa', minutes: 50, exercises: lower },
-  { name: 'Upper Body B', split: 'Upper B', emphasis: 'Bahu & Lengan', focus: 'Punggung, bahu, dan lengan', day: 'Kamis', minutes: 50, exercises: [upper[1], upper[2], upper[0], upper[4]] },
-  { name: 'Lower Body B', split: 'Lower B', emphasis: 'Hamstring & Glute', focus: 'Hamstring, glute, dan kuadrisep', day: 'Jumat', minutes: 50, exercises: [lower[1], lower[2], lower[3], lower[0]] },
+  { name: 'Push Day', split: 'Push Day', emphasis: 'Dada, Bahu Samping & Trisep', focus: 'Dada tengah & atas, bahu samping, triceps long head', day: 'Senin', minutes: 55, exercises: pushDay },
+  { name: 'Pull Day', split: 'Pull Day', emphasis: 'Punggung, Bahu Belakang & Bisep', focus: 'Lebar & tebal punggung, bahu belakang, biceps', day: 'Selasa', minutes: 55, exercises: pullDay },
+  { name: 'Lower Day', split: 'Lower Day', emphasis: 'Quads, Hamstring, Glute & Betis', focus: 'Kuadrisep, hamstring, glutes & betis (jeda 72 jam sebelum Sabtu)', day: 'Rabu', minutes: 55, exercises: lowerDay },
+  { name: 'Upper Day', split: 'Upper Day', emphasis: 'Stimulus Upper ke-2 Terukur', focus: '72j pasca Push, 48j pasca Pull, 48j sebelum Fullbody Sabtu', day: 'Kamis', minutes: 60, exercises: upperDay },
+  { name: 'Fullbody Day', split: 'Fullbody Day', emphasis: 'Penutup Minggu Efisien', focus: 'Kaki, isolasi dada, row unilateral, bahu & core', day: 'Sabtu', minutes: 60, exercises: fullbodyDay },
 ]
 type Draft = { plan: number; start: number; work: Work[]; title?: string; estimate?: number; treadmill?: Treadmill; target?: Treadmill; restUntil?: number; restSource?: string }
 const skipReasons = ['Waktu tidak cukup', 'Butuh pemulihan', 'Jadwal berubah', 'Alasan lain'] as const
@@ -75,7 +100,7 @@ type BodyCheckIn = { kg: number; height: number; target: number; date: string | 
 type ScheduleOverrides = Record<string, number>
 const defaultBody: BodyCheckIn = { kg: 74.8, height: 178, target: 72, date: null }
 const bodyKey = 'gympulse-body-v1'
-const weekdayPlan = [null, 0, 1, null, 2, 3, null]
+const weekdayPlan = [null, 0, 1, 2, 3, null, 4]
 const weekdays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
 const fullWeekdays = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
 const activities = [
@@ -103,12 +128,15 @@ const dayLabel = (d: Date, long = false) => d.toLocaleDateString('id-ID', { week
 const dateShort = (d: Date) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
 function defaultProgram(index: number, override?: number): DayPlan {
   const selected = override ?? weekdayPlan[(index + 1) % 7]
-  const base = selected ?? (index % 2 === 0 ? 0 : 1)
+  const base = selected ?? 0
+  const isSunday = index === 6
   return {
     mode: selected === null ? 'rest' : 'train', base, title: splitTitle(base),
-    lifts: plans[base].exercises.map(e => ({ name: e.name, sets: 3, reps: e.reps, rest: e.rest })),
+    lifts: plans[base].exercises.map(e => ({ name: e.name, sets: e.sets ?? 3, reps: e.reps, rest: e.rest })),
     treadmill: null,
-    recovery: { activity: 'treadmill', minutes: 25, note: 'Jalan santai dengan intensitas ringan.' },
+    recovery: isSunday
+      ? { activity: 'rest', minutes: 0, note: 'Istirahat penuh, tidur cukup, plus waktunya timbang berat badan & foto timbangan mingguan.' }
+      : { activity: 'treadmill', minutes: 25, note: 'Jalan santai Zone 2 (opsional) bantu aliran darah & recovery sebelum Fullbody Sabtu.' },
   }
 }
 function programForDate(date: Date, revisions: PlanRevisions, overrides: ScheduleOverrides) {
@@ -138,7 +166,10 @@ function prefill(exercise: Exercise, logs: Log[], prescription?: PlannedLift): W
 function suggestedTreadmill(plan: number, logs: Log[]): Treadmill {
   const reflection = logs.find(log => log.reflection && !isDemo(log))?.reflection
   if (reflection?.feeling === 'Berat' || reflection?.fatigue.includes('DOMS')) return { minutes: 8, incline: 0, speed: 3.5 }
-  return plan === 1 || plan === 3 ? { minutes: 10, incline: 1, speed: 4 } : { minutes: 15, incline: 3, speed: 4.5 }
+  if (plan === 2) return { minutes: 10, incline: 2, speed: 4.5 }
+  if (plan === 3) return { minutes: 15, incline: 5, speed: 5.3 }
+  if (plan === 4) return { minutes: 15, incline: 5, speed: 5.5 }
+  return { minutes: 15, incline: 4, speed: 5.2 }
 }
 const timerText = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const splitTitle = (plan: number) => `${plans[plan].split} — ${plans[plan].emphasis}`
