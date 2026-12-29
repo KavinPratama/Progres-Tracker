@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { requestAiCoach } from './aiCoach'
 import { decodeBackup, encodeBackup, estimate1RM, fatigueReasons, feelings, maxBackupBytes, mergeSessions, type Fatigue, type Feeling, type Log, type Reflection, type Set, type Treadmill, type Work } from './sessionBackup'
 
 const paths = {
@@ -511,13 +512,41 @@ function WorkoutView({ draft, elapsed, restLeft, done, all, target, onExit, onFi
 function ExercisePicker({ work, swap, onChoose }: { work: Work[]; swap?: number; onChoose: (e: Exercise) => void }) {
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState('Semua')
+  const [aiAdvice, setAiAdvice] = useState<string | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
   const muscles = ['Semua', 'Dada', 'Punggung', 'Bahu', 'Lengan', 'Kaki']
   const other = work.filter((_, i) => i !== swap)
   const matches = catalog.filter(e => (muscle === 'Semua' || muscle === e.muscle) && `${e.name} ${e.target} ${e.pattern} ${e.muscle}`.toLowerCase().includes(query.trim().toLowerCase()) && !work.some(w => w.name === e.name))
+
+  const askSwapAdvice = async () => {
+    setAiLoading(true)
+    setAiError(null)
+    try {
+      const res = await requestAiCoach('swap_advice', {
+        currentExercise: swap !== undefined ? work[swap]?.name : undefined,
+        existingMenu: other.map(w => ({ name: w.name, muscle: w.muscle })),
+        candidates: matches.slice(0, 4).map(e => ({ name: e.name, muscle: e.muscle, target: e.target, pattern: e.pattern })),
+      })
+      setAiAdvice(res.reply)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Gagal memuat saran AI Coach.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   return <div className="space-y-3">
     <label className="relative block"><Icon name="search" size={17} className="pointer-events-none absolute top-3.5 left-3 text-muted" /><span className="sr-only">Cari gerakan</span><input type="search" placeholder="Cari gerakan atau otot" value={query} onChange={e => setQuery(e.target.value)} className={`${field} pl-9`} /></label>
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter otot">{muscles.map(m => <button type="button" key={m} aria-pressed={muscle === m} onClick={() => setMuscle(m)} className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${muscle === m ? 'border-[#235442] bg-[#10271F] text-accent' : 'border-line text-muted hover:bg-raised'}`}>{m}</button>)}</div>
     <p className={label}>Pola serupa bisa menambah beban pada otot yang sama. Pertimbangkan total set sebelum menambah gerakan.</p>
+    {matches.length > 0 && <div className="space-y-2">
+      <button type="button" disabled={aiLoading} onClick={askSwapAdvice} className={`${secondary} w-full border-[#235442] text-accent disabled:opacity-60`}>
+        {aiLoading ? 'AI Coach sedang menganalisis...' : swap !== undefined ? 'Tanya AI Coach: Mana Lebih Efektif?' : 'Tanya AI Coach: Rekomendasi Gerakan'}
+      </button>
+      {aiError && <p className="rounded-lg border border-[#4D2A2E] bg-[#1F1215] px-3 py-2 text-xs text-[#F5A8AF]">{aiError}</p>}
+      {aiAdvice && <div className="whitespace-pre-line rounded-lg border border-[#235442] bg-[#10271F] px-3 py-2.5 text-xs leading-relaxed text-bright">{aiAdvice}</div>}
+    </div>}
     <ul className="divide-y divide-line border-y border-line">{matches.map(e => {
       const overlap = other.some(w => exerciseInfo(w.name)?.pattern === e.pattern)
       return <li key={e.name}><button type="button" onClick={() => onChoose(e)} className="flex min-h-14 w-full items-center gap-2 rounded-md px-1.5 py-2 text-left hover:bg-raised">
@@ -528,15 +557,50 @@ function ExercisePicker({ work, swap, onChoose }: { work: Work[]; swap?: number;
     {!matches.length && <p role="status" className={label}>Tidak ada gerakan baru yang cocok dengan filter ini.</p>}
   </div>
 }
-function FinishForm({ setCount, minutes, onSave, onDiscard }: { setCount: number; minutes: number; onSave: (reflection: Reflection) => void; onDiscard: () => void }) {
+function FinishForm({ setCount, minutes, work, splitName, onSave, onDiscard }: { setCount: number; minutes: number; work: Work[]; splitName: string; onSave: (reflection: Reflection) => void; onDiscard: () => void }) {
   const [feeling, setFeeling] = useState<Feeling>()
   const [fatigue, setFatigue] = useState<Fatigue[]>([])
+  const [aiAdvice, setAiAdvice] = useState<string | null>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
   const canSave = setCount > 0 || minutes > 0
+
+  const askCoachEval = async () => {
+    setAiLoading(true)
+    setAiError(null)
+    try {
+      const res = await requestAiCoach('missed_target', {
+        splitName,
+        feeling: feeling ?? 'Belum dipilih',
+        fatigueReasons: fatigue,
+        exercises: work.map(w => ({
+          name: w.name,
+          completedSets: w.sets.filter(s => s.done).length,
+          totalSets: w.sets.length,
+          sets: w.sets.filter(s => s.done).map(s => `${s.kg}kg x ${s.reps}`),
+        })),
+        treadmillMinutes: minutes,
+      })
+      setAiAdvice(res.reply)
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Gagal meminta evaluasi AI Coach.')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   return <div className="space-y-4">
     <p className={label}>{canSave ? `${setCount} set selesai${minutes ? ` · ${fmt(minutes)} menit treadmill` : ''}. Set yang tidak dicentang tidak masuk volume.` : 'Belum ada set selesai atau durasi treadmill. Tutup panel untuk melanjutkan pencatatan.'}</p>
     {canSave && <>
       <fieldset><legend className="mb-2 text-sm font-bold">Bagaimana rasanya sesi ini?</legend><div className="grid grid-cols-3 gap-2">{feelings.map(f => <button type="button" key={f} aria-pressed={feeling === f} onClick={() => setFeeling(f)} className={feeling === f ? primary : secondary}>{f}</button>)}</div></fieldset>
       <fieldset><legend className="mb-2 text-sm font-bold">Kondisi &amp; faktor kelelahan</legend><div className="flex flex-wrap gap-2">{fatigueReasons.map(f => <button type="button" key={f} aria-pressed={fatigue.includes(f)} onClick={() => setFatigue(current => current.includes(f) ? current.filter(x => x !== f) : f === 'Fit' ? ['Fit'] : [...current.filter(x => x !== 'Fit'), f])} className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${fatigue.includes(f) ? 'border-[#235442] bg-[#10271F] text-accent' : 'border-line text-muted hover:bg-raised'}`}>{f}</button>)}</div></fieldset>
+      <div className="space-y-2">
+        <button type="button" disabled={aiLoading} onClick={askCoachEval} className={`${secondary} w-full border-[#235442] text-accent disabled:opacity-60`}>
+          {aiLoading ? 'AI Coach sedang mengevaluasi...' : 'Minta Evaluasi & Saran AI Coach'}
+        </button>
+        {aiError && <p className="rounded-lg border border-[#4D2A2E] bg-[#1F1215] px-3 py-2 text-xs text-[#F5A8AF]">{aiError}</p>}
+        {aiAdvice && <div className="whitespace-pre-line rounded-lg border border-[#235442] bg-[#10271F] px-3 py-2.5 text-xs leading-relaxed text-bright">{aiAdvice}</div>}
+      </div>
       <button type="button" disabled={!feeling || !fatigue.length} onClick={() => { if (feeling) onSave({ feeling, fatigue }) }} className={`${primary} w-full disabled:bg-raised disabled:text-muted`}>Simpan Sesi</button>
     </>}
     <button type="button" onClick={onDiscard} className={`${ghost} w-full`}>Akhiri tanpa menyimpan</button>
@@ -1196,7 +1260,7 @@ export default function App() {
         <fieldset className="grid gap-2"><legend className="sr-only">Alasan melewati sesi</legend>{skipReasons.map(reason => <label key={reason} className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-line px-3 text-sm has-checked:border-accent"><input type="radio" className="size-4 accent-accent" name="reason" value={reason} required />{reason}</label>)}</fieldset>
         <button type="submit" className={`${primary} w-full`}>Lewati Sesi</button>
       </form>}
-      {sheet.type === 'finish' && draft && <FinishForm setCount={done} minutes={draft.treadmill?.minutes ?? 0} onSave={finish} onDiscard={() => setSheet({ type: 'discard' })} />}
+      {sheet.type === 'finish' && draft && <FinishForm setCount={done} minutes={draft.treadmill?.minutes ?? 0} work={draft.work} splitName={plans[draft.plan]?.name ?? 'Latihan'} onSave={finish} onDiscard={() => setSheet({ type: 'discard' })} />}
       {sheet.type === 'menu' && exerciseInSheet && <div className="grid gap-2">
         <button type="button" disabled={exerciseInSheet.sets.some(s => s.done)} onClick={() => setSheet({ type: 'picker', swap: sheet.index })} className={`${secondary} justify-start disabled:text-muted`}><Icon name="swap" size={17} /> Tukar Latihan</button>
         {exerciseInSheet.sets.some(s => s.done) && <p className={label}>Gerakan dengan set selesai tidak bisa ditukar.</p>}
