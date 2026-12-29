@@ -187,12 +187,14 @@ const seed = (): Log[] => demoRows.map(([plan, ago, minutes, scale, cardio, feel
   treadmill: cardio ? { ...suggestedTreadmill(plan, []), minutes: cardio } : undefined,
 }))
 function loadSessionHistory() {
-  const saved = load(logsKey, seed)
-  const examples = new Map(seed().map(log => [log.id, log]))
-  return saved.map(log => {
-    const example = examples.get(log.id)
-    return example && !log.reflection ? { ...log, reflection: example.reflection, treadmill: log.treadmill ?? example.treadmill } : log
-  })
+  const saved = load<Log[]>(logsKey, () => [])
+  try {
+    if (!localStorage.getItem('gympulse-clean-v1')) {
+      localStorage.setItem('gympulse-clean-v1', '1')
+      return saved.filter(log => !isDemo(log))
+    }
+  } catch { /* local storage unavailable */ }
+  return saved
 }
 const panel = 'rounded-xl border border-line bg-panel'
 const primary = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-bold text-ink hover:bg-[#34D399]'
@@ -1051,7 +1053,7 @@ type InstallEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promis
 type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
 
 export default function App() {
-  const [tab, setTab] = useState(3)
+  const [tab, setTab] = useState(0)
   const [logs, setLogs] = useState(loadSessionHistory)
   const [draft, setDraft] = useState(() => load<Draft | null>('gympulse-draft-v1', () => null))
   const [focusMode, setFocusMode] = useState(false)
