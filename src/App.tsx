@@ -1,5 +1,20 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { User } from '@supabase/supabase-js'
 import { requestAiCoach } from './aiCoach'
+import { SplitOnboarding, type SplitTemplateId } from './components/SplitOnboarding'
+import { isSupabaseConfigured, signInWithGoogle, signOutAccount, supabase } from './lib/supabase'
+import {
+  fetchLatestWeightEntry,
+  fetchUserProfile,
+  fetchWorkoutPlans,
+  fetchWorkoutSessions,
+  saveAllWorkoutPlans,
+  saveSingleWorkoutPlan,
+  saveWeightEntryToCloud,
+  upsertUserProfile,
+  upsertWorkoutSession,
+  type SyncedDayPlan,
+} from './lib/syncService'
 import { decodeBackup, encodeBackup, estimate1RM, fatigueReasons, feelings, maxBackupBytes, mergeSessions, type Fatigue, type Feeling, type Log, type Reflection, type Set, type Treadmill, type Work } from './sessionBackup'
 
 const paths = {
@@ -1017,7 +1032,7 @@ function Sheet({ title, children, onClose }: { title: string; children: ReactNod
   </dialog>
 }
 type InstallEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: string }> }
-type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
+type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
 
 export default function App() {
   const [tab, setTab] = useState(3)
@@ -1035,6 +1050,9 @@ export default function App() {
   const [photo, setPhoto] = useState(true)
   const [now, setNow] = useState(Date.now())
   const [feedback, setFeedback] = useState('')
+  const [authUser, setAuthUser] = useState<User | null>(null)
+  const [syncing, setSyncing] = useState(false)
+  const [showOnboarding, setShowOnboarding] = useState(false)
   const main = useRef<HTMLElement>(null)
   useEffect(() => {
     try {
@@ -1063,6 +1081,73 @@ export default function App() {
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [Boolean(draft)])
+
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+
+    async function hydrateCloud(user: User) {
+      setSyncing(true)
+      try {
+        const [profile, cloudPlans, cloudLogs, cloudWeight] = await Promise.all([
+          fetchUserProfile(user.id),
+          fetchWorkoutPlans(user.id),
+          fetchWorkoutSessions(user.id),
+          fetchLatestWeightEntry(user.id),
+        ])
+        if (!active) return
+
+        const hasPlans = Object.keys(cloudPlans).length > 0
+        if (hasPlans) {
+          const since = dateStart(new Date())
+          const nextRev: PlanRevisions = {}
+          for (const [k, prog] of Object.entries(cloudPlans)) {
+            if (prog) nextRev[Number(k)] = [{ since, program: prog as DayPlan }]
+          }
+          setRevisions(nextRev)
+        }
+
+        if (!profile?.onboarding_completed && !hasPlans) {
+          setShowOnboarding(true)
+        }
+
+        if (cloudLogs.length > 0) {
+          setLogs(current => {
+            const personalLocal = current.filter(l => !isDemo(l))
+            const merged = mergeSessions(cloudLogs, personalLocal)
+            return merged.logs
+          })
+        }
+
+        if (cloudWeight) {
+          setBody(cloudWeight)
+          localStorage.setItem(bodyKey, JSON.stringify(cloudWeight))
+        }
+      } catch {
+        if (active) setFeedback('Sinkronisasi cloud tertunda, data lokal tetap aman.')
+      } finally {
+        if (active) setSyncing(false)
+      }
+    }
+
+    void supabase.auth.getSession().then(({ data }) => {
+      const user = data.session?.user ?? null
+      if (!active) return
+      setAuthUser(user)
+      if (user) void hydrateCloud(user)
+    })
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      const user = session?.user ?? null
+      setAuthUser(user)
+      if (user) void hydrateCloud(user)
+    })
+
+    return () => {
+      active = false
+      sub.subscription.unsubscribe()
+    }
+  }, [])
   const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date))
   const week = weekdays.map((_, i) => revisions[i]?.[0]?.program ?? defaultProgram(i))
   const program = programForDate(today, revisions, overrides)
@@ -1133,8 +1218,12 @@ export default function App() {
     const treadmill = draft?.treadmill?.minutes ? draft.treadmill : undefined
     if (!draft || (!done && !treadmill)) return
     const end = new Date()
-    setLogs(current => [{ id: String(end.getTime()), plan: draft.plan, title: draft.title, date: end.toISOString(), minutes: Math.max(1, Math.round((end.getTime() - draft.start) / 60000)), work: draft.work, treadmill, reflection }, ...current])
-    setDraft(null); setSheet(null); leaveWorkout(); setFeedback('Sesi latihan tersimpan di perangkat ini.')
+    const newLog: Log = { id: String(end.getTime()), plan: draft.plan, title: draft.title, date: end.toISOString(), minutes: Math.max(1, Math.round((end.getTime() - draft.start) / 60000)), work: draft.work, treadmill, reflection }
+    setLogs(current => [newLog, ...current])
+    if (authUser) {
+      void upsertWorkoutSession(authUser.id, newLog).catch(() => {})
+    }
+    setDraft(null); setSheet(null); leaveWorkout(); setFeedback(authUser ? 'Sesi latihan tersimpan & tersinkron ke akun.' : 'Sesi latihan tersimpan di perangkat ini.')
   }
   function chooseExercise(exercise: Exercise, index?: number) {
     setDraft(current => {
@@ -1156,6 +1245,52 @@ export default function App() {
     const index = dayIndex(date)
     const since = dateStart(today)
     setRevisions(current => ({ ...current, [index]: [{ since, program: next }, ...(current[index] ?? []).filter(r => r.since < since)] }))
+    if (authUser) {
+      void saveSingleWorkoutPlan(authUser.id, index, next as SyncedDayPlan).catch(() => {})
+    }
+  }
+  async function handleCompleteOnboarding(templateId: SplitTemplateId, weekPlans: Record<number, SyncedDayPlan>) {
+    const since = dateStart(today)
+    const nextRev: PlanRevisions = {}
+    for (const [k, prog] of Object.entries(weekPlans)) {
+      nextRev[Number(k)] = [{ since, program: prog as DayPlan }]
+    }
+    setRevisions(nextRev)
+    setShowOnboarding(false)
+    setTab(0)
+    setFeedback('Jadwal latihanmu berhasil diatur!')
+
+    if (authUser) {
+      try {
+        await Promise.all([
+          saveAllWorkoutPlans(authUser.id, weekPlans),
+          upsertUserProfile(authUser.id, {
+            selected_split_template: templateId,
+            onboarding_completed: true,
+          }),
+        ])
+        setFeedback('Jadwal latihan tersimpan & tersinkron ke akun Google-mu!')
+      } catch {
+        setFeedback('Jadwal tersimpan di perangkat ini (gagal sinkron ke cloud).')
+      }
+    }
+  }
+  async function handleGoogleLogin() {
+    try {
+      await signInWithGoogle()
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Gagal membuka login Google.')
+    }
+  }
+  async function handleGoogleLogout() {
+    try {
+      await signOutAccount()
+      setAuthUser(null)
+      setSheet(null)
+      setFeedback('Berhasil keluar dari akun.')
+    } catch {
+      setFeedback('Gagal keluar dari akun.')
+    }
   }
   function exportHistory() {
     try {
@@ -1193,8 +1328,9 @@ export default function App() {
   }
   const exerciseInSheet = draft && (sheet?.type === 'menu' || sheet?.type === 'science') ? draft.work[sheet.index] : undefined
   const planInSheet = sheet && 'date' in sheet ? week[dayIndex(sheet.date)] : undefined
-  const sheetTitle = sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
+  const sheetTitle = sheet?.type === 'account' ? 'Akun & Sinkronisasi' : sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
   return <>
+    {showOnboarding && <SplitOnboarding userName={authUser?.user_metadata?.full_name || authUser?.email} onComplete={handleCompleteOnboarding} onSkip={() => setShowOnboarding(false)} />}
     {focusMode && draft ? <WorkoutView draft={draft} elapsed={elapsed} restLeft={restLeft} done={done} all={all} target={target}
       onExit={leaveWorkout} onFinish={() => setSheet({ type: 'finish' })} onAdjust={adjustRest} onSet={updateSet} onCheck={checkSet}
       onAddSet={wi => setDraft(current => current && { ...current, work: current.work.map((w, i) => i !== wi ? w : { ...w, sets: [...w.sets, { ...w.sets[w.sets.length - 1], done: false }] }) })}
@@ -1203,7 +1339,13 @@ export default function App() {
     <header className="sticky top-0 z-20 border-b border-line bg-ink">
       <div className="mx-auto flex h-[68px] max-w-[1152px] items-center justify-between gap-3 px-4 sm:px-7">
         <div className="flex items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-accent text-ink"><Icon name="pulse" size={23} /></span><span className="text-xl font-extrabold tracking-[-0.055em]">Gym<span className="text-accent">Pulse</span></span></div>
-        <button onClick={installApp} type="button" className={`${secondary} whitespace-nowrap`}><Icon name={installed ? 'check' : 'download'} size={17} className="text-accent" /> {installed ? 'Terpasang' : 'Instal Aplikasi'}</button>
+        <div className="flex items-center gap-2">
+          <button onClick={() => setSheet({ type: 'account' })} type="button" className={`${secondary} whitespace-nowrap`}>
+            <Icon name="database" size={16} className={authUser ? 'text-accent' : 'text-muted'} />
+            <span className="max-w-[110px] truncate">{syncing ? 'Sinkron...' : authUser ? (authUser.user_metadata?.full_name?.split(' ')[0] || 'Akun') : 'Login Google'}</span>
+          </button>
+          <button onClick={installApp} type="button" className={`${secondary} whitespace-nowrap`}><Icon name={installed ? 'check' : 'download'} size={17} className="text-accent" /> <span className="hidden sm:inline">{installed ? 'Terpasang' : 'Instal Aplikasi'}</span></button>
+        </div>
       </div>
     </header>
 
@@ -1274,7 +1416,35 @@ export default function App() {
         <button type="button" className={secondary} onClick={() => setSheet({ type: 'menu', index: sheet.index })}><Icon name="back" size={16} /> Kembali ke opsi</button>
       </div>}
       {sheet.type === 'picker' && draft && <ExercisePicker key={sheet.swap ?? 'add'} work={draft.work} swap={sheet.swap} onChoose={exercise => chooseExercise(exercise, sheet.swap)} />}
-      {sheet.type === 'body' && <BodyForm body={body} onSave={next => { setBody(next); setSheet(null); setFeedback('Catatan berat disimpan di browser ini.') }} />}
+      {sheet.type === 'account' && <div className="space-y-4">
+        {authUser ? <>
+          <div className="rounded-lg border border-line bg-raised p-4 space-y-1">
+            <p className="text-sm font-bold text-bright">{authUser.user_metadata?.full_name || 'Pengguna Google'}</p>
+            <p className={label}>{authUser.email}</p>
+            <p className="text-xs text-accent pt-1">✓ Sinkronisasi cloud aktif antara HP &amp; PC</p>
+          </div>
+          <button type="button" onClick={() => { setSheet(null); setShowOnboarding(true) }} className={`${primary} w-full`}>
+            Ganti Template Jadwal (PPL / Upper-Lower / Full Body / Custom)
+          </button>
+          <button type="button" onClick={handleGoogleLogout} className={`${secondary} w-full`}>
+            Keluar dari Akun
+          </button>
+        </> : <>
+          <p className="text-sm leading-relaxed text-muted">Masuk pakai akun Google biar jadwal latihan, riwayat beban, dan foto timbanganmu otomatis sinkron antara HP dan PC/Laptop.</p>
+          {!isSupabaseConfigured && (
+            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed">
+              <strong>Supabase belum dikonfigurasi:</strong> Isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di <code>.env.local</code> atau Vercel Environment Variables, lalu jalankan <code>supabase/schema.sql</code>.
+            </div>
+          )}
+          <button type="button" onClick={handleGoogleLogin} disabled={!isSupabaseConfigured} className={`${primary} w-full disabled:opacity-50`}>
+            Masuk dengan Google
+          </button>
+          <button type="button" onClick={() => { setSheet(null); setShowOnboarding(true) }} className={`${secondary} w-full`}>
+            Atur / Pilih Template Jadwal Sekarang (Mode Lokal)
+          </button>
+        </>}
+      </div>}
+      {sheet.type === 'body' && <BodyForm body={body} onSave={next => { setBody(next); setSheet(null); setFeedback(authUser ? 'Catatan berat disimpan & disinkronkan ke cloud.' : 'Catatan berat disimpan di browser ini.'); if (authUser) void saveWeightEntryToCloud(authUser.id, next).catch(() => {}) }} />}
       {sheet.type === 'history' && <><Activity logs={sorted} onSelect={log => setSheet({ type: 'log', log })} />{sorted.some(l => l.id.startsWith('contoh-')) && <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><p className={label}>Sesi yang kamu catat tidak akan dihapus.</p><button type="button" onClick={() => { setLogs(current => current.filter(l => !l.id.startsWith('contoh-'))); setSheet(null) }} className={secondary}>Hapus data contoh</button></div>}</>}
       {sheet.type === 'log' && <div><p className={label}>{dayLabel(new Date(sheet.log.date), true)} · {sheet.log.minutes} menit · {fmt(volume(sheet.log.work))} kg</p><ul className="mt-3 divide-y divide-line">{sheet.log.work.filter(w => w.sets.some(s => s.done)).map(w => <li key={w.name} className="py-3"><p className="text-sm font-semibold">{w.name}</p><p className={`${label} mt-1`}>{w.sets.filter(s => s.done).map(s => `${fmt(s.kg)} kg × ${s.reps}`).join(' · ')}</p></li>)}</ul>
         {sheet.log.treadmill && <div className="border-t border-line py-3"><p className="mb-2 text-sm font-semibold">Treadmill</p><TreadmillTargets target={sheet.log.treadmill} /></div>}
