@@ -1015,21 +1015,22 @@ function DemoForm({ hasDemo, onApply }: { hasDemo: boolean; onApply: (remove: bo
 }
 
 function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [])
-  useEffect(() => { closeButton.current?.focus() }, [title])
-  return <dialog ref={ref} aria-labelledby="sheet-title" onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose() }} className="fixed inset-x-0 top-auto bottom-0 m-0 mx-auto max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel p-0 text-bright backdrop:bg-black/75">
-    <div className="p-5 pb-[max(24px,env(safe-area-inset-bottom))]">
-      <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-line" />
-      <div className="mb-3 flex items-center justify-between gap-3"><h2 id="sheet-title" className="text-xl font-bold tracking-tight">{title}</h2><button ref={closeButton} type="button" onClick={onClose} aria-label="Tutup" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-bright"><Icon name="close" /></button></div>
-      {children}
+    closeButton.current?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [title, onClose])
+  return <div role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={e => { if (e.target === e.currentTarget) onClose() }} className="fixed inset-0 z-50 flex items-end justify-center bg-black/75">
+    <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel p-0 text-bright shadow-2xl">
+      <div className="p-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+        <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-line" />
+        <div className="mb-3 flex items-center justify-between gap-3"><h2 id="sheet-title" className="text-xl font-bold tracking-tight">{title}</h2><button ref={closeButton} type="button" onClick={onClose} aria-label="Tutup" className="grid size-11 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-bright"><Icon name="close" /></button></div>
+        {children}
+      </div>
     </div>
-  </dialog>
+  </div>
 }
 type InstallEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: string }> }
 type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
