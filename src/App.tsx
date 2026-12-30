@@ -1052,6 +1052,8 @@ export default function App() {
   const [feedback, setFeedback] = useState('')
   const [authUser, setAuthUser] = useState<User | null>(null)
   const [syncing, setSyncing] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [authError, setAuthError] = useState('')
   const [showOnboarding, setShowOnboarding] = useState(false)
   const main = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -1276,10 +1278,15 @@ export default function App() {
     }
   }
   async function handleGoogleLogin() {
+    setAuthError('')
+    setAuthBusy(true)
     try {
       await signInWithGoogle()
     } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Gagal membuka login Google.')
+      const msg = err instanceof Error ? err.message : 'Gagal membuka login Google.'
+      setAuthError(msg)
+      setFeedback(msg)
+      setAuthBusy(false)
     }
   }
   async function handleGoogleLogout() {
@@ -1340,7 +1347,7 @@ export default function App() {
       <div className="mx-auto flex h-[68px] max-w-[1152px] items-center justify-between gap-3 px-4 sm:px-7">
         <div className="flex items-center gap-2.5"><span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-accent text-ink"><Icon name="pulse" size={23} /></span><span className="text-xl font-extrabold tracking-[-0.055em]">Gym<span className="text-accent">Pulse</span></span></div>
         <div className="flex items-center gap-2">
-          <button onClick={() => setSheet({ type: 'account' })} type="button" className={`${secondary} whitespace-nowrap`}>
+          <button onClick={() => { setAuthError(''); setSheet({ type: 'account' }) }} type="button" className={`${secondary} whitespace-nowrap`}>
             <Icon name="database" size={16} className={authUser ? 'text-accent' : 'text-muted'} />
             <span className="max-w-[110px] truncate">{syncing ? 'Sinkron...' : authUser ? (authUser.user_metadata?.full_name?.split(' ')[0] || 'Akun') : 'Login Google'}</span>
           </button>
@@ -1436,8 +1443,13 @@ export default function App() {
               <strong>Supabase belum dikonfigurasi:</strong> Isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di <code>.env.local</code> atau Vercel Environment Variables, lalu jalankan <code>supabase/schema.sql</code>.
             </div>
           )}
-          <button type="button" onClick={handleGoogleLogin} disabled={!isSupabaseConfigured} className={`${primary} w-full disabled:opacity-50`}>
-            Masuk dengan Google
+          {authError && (
+            <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200 leading-relaxed">
+              <strong>Gagal Login:</strong> {authError}
+            </div>
+          )}
+          <button type="button" onClick={handleGoogleLogin} disabled={!isSupabaseConfigured || authBusy} className={`${primary} w-full disabled:opacity-50`}>
+            {authBusy ? 'Mengarahkan ke Google...' : 'Masuk dengan Google'}
           </button>
           <button type="button" onClick={() => { setSheet(null); setShowOnboarding(true) }} className={`${secondary} w-full`}>
             Atur / Pilih Template Jadwal Sekarang (Mode Lokal)
