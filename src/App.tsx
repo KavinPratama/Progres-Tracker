@@ -1151,12 +1151,14 @@ function DemoForm({ hasDemo, onApply }: { hasDemo: boolean; onApply: (remove: bo
 
 function Sheet({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const closeButton = useRef<HTMLButtonElement>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  useEffect(() => { closeButton.current?.focus() }, [title])
   useEffect(() => {
-    closeButton.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCloseRef.current() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [title, onClose])
+  }, [])
   return <div role="dialog" aria-modal="true" aria-labelledby="sheet-title" onClick={e => { if (e.target === e.currentTarget) onClose() }} className="fixed inset-0 z-50 flex items-end justify-center bg-black/75">
     <div className="max-h-[85dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border border-line bg-panel p-0 text-bright shadow-2xl">
       <div className="p-5 pb-[max(24px,env(safe-area-inset-bottom))]">
