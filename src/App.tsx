@@ -98,7 +98,27 @@ for (const ex of [...pushDay, ...pullDay, ...lowerDay, ...upperDay, ...fullbodyD
 ]) {
   if (!catalogMap.has(ex.name)) catalogMap.set(ex.name, ex)
 }
+const customExercisesKey = 'gympulse-custom-exercises-v1'
+function loadCustomExercises(): Exercise[] {
+  try {
+    const raw = localStorage.getItem(customExercisesKey)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed : []
+  } catch { return [] }
+}
+const customCatalog: Exercise[] = loadCustomExercises()
+for (const ex of customCatalog) {
+  if (!catalogMap.has(ex.name)) catalogMap.set(ex.name, ex)
+}
 const catalog: Exercise[] = Array.from(catalogMap.values())
+function registerCustomExercise(ex: Exercise) {
+  if (!catalog.some(c => c.name.toLowerCase() === ex.name.toLowerCase())) {
+    catalog.push(ex)
+    customCatalog.push(ex)
+    try { localStorage.setItem(customExercisesKey, JSON.stringify(customCatalog)) } catch { /* ignore */ }
+  }
+}
 const exerciseInfo = (name: string) => catalog.find(exercise => exercise.name === name)
 const plans = [
   { name: 'Push Day', split: 'Push Day', emphasis: 'Dada, Bahu Samping & Trisep', focus: 'Dada tengah & atas, bahu samping, triceps long head', day: 'Senin', minutes: 55, exercises: pushDay },
@@ -560,12 +580,42 @@ function WorkoutView({ draft, elapsed, restLeft, done, all, target, onExit, onFi
 function ExercisePicker({ work, swap, onChoose }: { work: Work[]; swap?: number; onChoose: (e: Exercise) => void }) {
   const [query, setQuery] = useState('')
   const [muscle, setMuscle] = useState('Semua')
+  const [creating, setCreating] = useState(false)
+  const [customName, setCustomName] = useState('')
+  const [customMuscle, setCustomMuscle] = useState('Dada')
+  const [customPattern, setCustomPattern] = useState('Dorong horizontal')
+  const [customKg, setCustomKg] = useState('20')
+  const [customReps, setCustomReps] = useState('10')
   const [aiAdvice, setAiAdvice] = useState<string | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const muscles = ['Semua', 'Dada', 'Punggung', 'Bahu', 'Lengan', 'Kaki']
+  const patternChoices = ['Dorong horizontal', 'Dorong miring (30°)', 'Isolasi dada', 'Dorong vertikal', 'Abduksi bahu', 'Bahu belakang', 'Tarik vertikal', 'Tarik horizontal', 'Dominan lutut', 'Hip hinge', 'Fleksi lutut', 'Fleksi siku', 'Ekstensi siku', 'Fleksi tulang belakang']
   const other = work.filter((_, i) => i !== swap)
   const matches = catalog.filter(e => (muscle === 'Semua' || muscle === e.muscle) && `${e.name} ${e.target} ${e.pattern} ${e.muscle}`.toLowerCase().includes(query.trim().toLowerCase()) && !work.some(w => w.name === e.name))
+
+  const handleCreateCustom = (e: FormEvent) => {
+    e.preventDefault()
+    const cleanName = customName.trim()
+    if (!cleanName) return
+    const existing = exerciseInfo(cleanName)
+    if (existing) {
+      onChoose(existing)
+      return
+    }
+    const newExercise: Exercise = {
+      name: cleanName,
+      muscle: customMuscle,
+      target: `${customMuscle} (Custom)`,
+      pattern: customPattern,
+      kg: Math.max(0, Number(customKg) || 0),
+      reps: Math.max(1, Number(customReps) || 10),
+      rest: 90,
+      note: 'Gerakan custom buatanmu sendiri.',
+    }
+    registerCustomExercise(newExercise)
+    onChoose(newExercise)
+  }
 
   const askSwapAdvice = async () => {
     setAiLoading(true)
@@ -584,8 +634,49 @@ function ExercisePicker({ work, swap, onChoose }: { work: Work[]; swap?: number;
     }
   }
 
+  if (creating) {
+    return <form onSubmit={handleCreateCustom} className="space-y-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-bold">Buat Gerakan Sendiri</p>
+        <button type="button" onClick={() => setCreating(false)} className={`${ghost} text-xs`}>← Kembali ke daftar</button>
+      </div>
+      <div>
+        <label className="mb-1 block text-xs text-muted">Nama Gerakan</label>
+        <input type="text" required value={customName} onChange={e => setCustomName(e.target.value)} placeholder="Contoh: Chest Press Machine / Smith Squat" className={field} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted">Otot Utama</label>
+          <select value={customMuscle} onChange={e => setCustomMuscle(e.target.value)} className={field}>
+            {['Dada', 'Punggung', 'Bahu', 'Lengan', 'Kaki'].map(m => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted">Pola Gerakan</label>
+          <select value={customPattern} onChange={e => setCustomPattern(e.target.value)} className={field}>
+            {patternChoices.map(p => <option key={p} value={p}>{p}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-xs text-muted">Beban Awal (kg)</label>
+          <input type="number" step="0.5" min="0" value={customKg} onChange={e => setCustomKg(e.target.value)} className={field} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs text-muted">Target Repetisi</label>
+          <input type="number" min="1" max="50" value={customReps} onChange={e => setCustomReps(e.target.value)} className={field} />
+        </div>
+      </div>
+      <button type="submit" className={`${primary} w-full`}>Simpan &amp; Tambahkan</button>
+    </form>
+  }
+
   return <div className="space-y-3">
-    <label className="relative block"><Icon name="search" size={17} className="pointer-events-none absolute top-3.5 left-3 text-muted" /><span className="sr-only">Cari gerakan</span><input type="search" placeholder="Cari gerakan atau otot" value={query} onChange={e => setQuery(e.target.value)} className={`${field} pl-9`} /></label>
+    <div className="flex gap-2">
+      <label className="relative block flex-1"><Icon name="search" size={17} className="pointer-events-none absolute top-3.5 left-3 text-muted" /><span className="sr-only">Cari gerakan</span><input type="search" placeholder="Cari gerakan atau otot" value={query} onChange={e => setQuery(e.target.value)} className={`${field} pl-9`} /></label>
+      <button type="button" onClick={() => { setCustomName(query.trim()); setCreating(true) }} className={`${secondary} shrink-0 text-accent border-[#235442]`}><Icon name="plus" size={16} /> Buat Sendiri</button>
+    </div>
     <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter otot">{muscles.map(m => <button type="button" key={m} aria-pressed={muscle === m} onClick={() => setMuscle(m)} className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${muscle === m ? 'border-[#235442] bg-[#10271F] text-accent' : 'border-line text-muted hover:bg-raised'}`}>{m}</button>)}</div>
     <p className={label}>Pola serupa bisa menambah beban pada otot yang sama. Pertimbangkan total set sebelum menambah gerakan.</p>
     {matches.length > 0 && <div className="space-y-2">
