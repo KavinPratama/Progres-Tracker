@@ -1168,7 +1168,7 @@ function Sheet({ title, children, onClose }: { title: string; children: ReactNod
   </div>
 }
 type InstallEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: string }> }
-type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' | 'today-add' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
+type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' | 'today-add' | 'start-choice' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
 
 export default function App() {
   const [tab, setTab] = useState(0)
@@ -1322,11 +1322,55 @@ export default function App() {
     requestAnimationFrame(() => main.current?.focus({ preventScroll: true }))
   }
   function start() {
-    if (!draft && (chosen === null || skipped)) return
+    if (draft) {
+      setNow(Date.now())
+      setTab(1); setFeedback(''); setFocusMode(true)
+      window.scrollTo(0, 0)
+      return
+    }
+    if (chosen === null || skipped) return
+    setSheet({ type: 'start-choice' })
+  }
+  function beginScheduledSession(planIdx?: number) {
     const time = Date.now()
     setNow(time)
-    if (!draft && chosen !== null) setDraft({ plan: chosen, title: program.title, estimate, start: time, work: program.lifts.flatMap(lift => { const exercise = exerciseInfo(lift.name); return exercise ? [prefill(exercise, sorted, lift)] : [] }), target })
+    if (planIdx !== undefined) {
+      const p = plans[planIdx]
+      const t = suggestedTreadmill(planIdx, sorted)
+      setDraft({
+        plan: planIdx,
+        title: `${p.name} (Khusus Hari Ini)`,
+        estimate: p.minutes,
+        start: time,
+        work: p.exercises.map(ex => prefill(ex, sorted)),
+        target: t,
+      })
+    } else if (chosen !== null) {
+      setDraft({
+        plan: chosen,
+        title: program.title,
+        estimate,
+        start: time,
+        work: program.lifts.flatMap(lift => { const exercise = exerciseInfo(lift.name); return exercise ? [prefill(exercise, sorted, lift)] : [] }),
+        target,
+      })
+    }
+    setSheet(null); setTab(1); setFeedback(''); setFocusMode(true)
+    window.scrollTo(0, 0)
+  }
+  function beginCustomTodaySession() {
+    const time = Date.now()
+    setNow(time)
+    setDraft({
+      plan: chosen ?? 0,
+      title: 'Sesi Custom Hari Ini',
+      estimate: 45,
+      start: time,
+      work: [],
+      target,
+    })
     setTab(1); setFeedback(''); setFocusMode(true)
+    setSheet({ type: 'picker' })
     window.scrollTo(0, 0)
   }
   function leaveWorkout() {
@@ -1473,7 +1517,7 @@ export default function App() {
   }
   const exerciseInSheet = draft && (sheet?.type === 'menu' || sheet?.type === 'science') ? draft.work[sheet.index] : undefined
   const planInSheet = sheet && 'date' in sheet ? week[dayIndex(sheet.date)] : undefined
-  const sheetTitle = sheet?.type === 'today-add' ? 'Tambah Khusus Hari Ini' : sheet?.type === 'account' ? 'Akun & Sinkronisasi' : sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
+  const sheetTitle = sheet?.type === 'start-choice' ? 'Mulai Latihan Hari Ini' : sheet?.type === 'today-add' ? 'Tambah Khusus Hari Ini' : sheet?.type === 'account' ? 'Akun & Sinkronisasi' : sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
   return <>
     {showOnboarding && <SplitOnboarding userName={authUser?.user_metadata?.full_name || authUser?.email} onComplete={handleCompleteOnboarding} onSkip={() => setShowOnboarding(false)} />}
     {focusMode && draft ? <WorkoutView draft={draft} elapsed={elapsed} restLeft={restLeft} done={done} all={all} target={target}
@@ -1546,6 +1590,29 @@ export default function App() {
     {sheet && <Sheet title={sheetTitle} onClose={() => setSheet(null)}>
       {sheet.type === 'import-backup' && <BackupForm logs={logs} onImport={importHistory} />}
       {sheet.type === 'demo' && <DemoForm hasDemo={logs.some(isDemo)} onApply={applyDemo} />}
+      {sheet.type === 'start-choice' && <div className="space-y-4">
+        <p className={label}>Pilih mau langsung pakai jadwal hari ini atau bikin sesi baru khusus hari ini saja (jadwal minggu depan tetap aman).</p>
+        <div className="space-y-2.5">
+          <button type="button" onClick={() => beginScheduledSession()} className={`${primary} w-full justify-between px-4`}>
+            <span className="truncate">Pakai Jadwal: {program.title}</span>
+            <span className="text-xs opacity-80 shrink-0">{program.lifts.length} gerakan</span>
+          </button>
+          <button type="button" onClick={beginCustomTodaySession} className={`${secondary} w-full justify-between px-4 border-[#235442] text-accent`}>
+            <span>Bikin Menu Baru Khusus Hari Ini</span>
+            <Icon name="plus" size={16} />
+          </button>
+        </div>
+        <div className="pt-2 border-t border-line space-y-2">
+          <p className="text-xs font-semibold text-muted">Atau ganti ke split lain khusus hari ini:</p>
+          <div className="flex flex-wrap gap-1.5">
+            {plans.map((p, idx) => (
+              <button key={p.name} type="button" onClick={() => beginScheduledSession(idx)} className="rounded-lg border border-line bg-raised px-3 py-2 text-xs font-semibold text-bright hover:border-accent">
+                {p.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>}
       {sheet.type === 'today-add' && <ExercisePicker work={program.lifts.map(lift => ({ name: lift.name, muscle: '', sets: [] }))} onChoose={exercise => {
         setDayOverrides(current => ({
           ...current,
