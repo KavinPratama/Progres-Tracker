@@ -95,6 +95,8 @@ for (const ex of [...pushDay, ...pullDay, ...lowerDay, ...upperDay, ...fullbodyD
   { name: 'Dumbbell Bench Press', muscle: 'Dada', target: 'Dada tengah', pattern: 'Dorong horizontal', kg: 20, reps: 10, rest: 120, note: 'Cari lintasan yang nyaman untuk bahu dan kendalikan dumbbell saat turun.' },
   { name: 'Barbell Squat', muscle: 'Kaki', target: 'Kuadrisep & glute', pattern: 'Dominan lutut', kg: 60, reps: 8, rest: 150, note: 'Turun sejauh yang bisa dikendalikan dengan kaki stabil.' },
   { name: 'Dumbbell Curl', muscle: 'Lengan', target: 'Bisep brakii', pattern: 'Fleksi siku', kg: 10, reps: 12, rest: 90, note: 'Tekuk siku tanpa mendorong bahu ke depan.' },
+  { name: 'Hip Adduction Machine', muscle: 'Kaki', target: 'Paha dalam (Adductors)', pattern: 'Adduksi pinggul', kg: 35, reps: 12, rest: 75, note: 'Rapatkan paha secara terkendali, tahan 1 detik saat posisi rapat dan rasakan regangan paha dalam saat membuka.' },
+  { name: 'Hip Abduction Machine', muscle: 'Kaki', target: 'Bokong samping (Gluteus Medius)', pattern: 'Abduksi pinggul', kg: 35, reps: 12, rest: 75, note: 'Dorong lutut ke luar tanpa mengayun punggung bawah untuk kestabilan pinggul & bentuk glute samping.' },
 ]) {
   if (!catalogMap.has(ex.name)) catalogMap.set(ex.name, ex)
 }
@@ -174,9 +176,11 @@ function defaultProgram(index: number, override?: number): DayPlan {
       : { activity: 'treadmill', minutes: 25, note: 'Jalan santai Zone 2 (opsional) bantu aliran darah & recovery sebelum Fullbody Sabtu.' },
   }
 }
-function programForDate(date: Date, revisions: PlanRevisions, overrides: ScheduleOverrides) {
+function programForDate(date: Date, revisions: PlanRevisions, overrides: ScheduleOverrides, dayOverrides?: Record<string, DayPlan>) {
+  const key = dateKey(date)
+  if (dayOverrides?.[key]) return dayOverrides[key]
   const index = dayIndex(date)
-  return revisions[index]?.find(revision => revision.since <= dateStart(date))?.program ?? defaultProgram(index, overrides[dateKey(date)])
+  return revisions[index]?.find(revision => revision.since <= dateStart(date))?.program ?? defaultProgram(index, overrides[key])
 }
 function estimateWorkout(program: DayPlan, target: Treadmill) {
   const minutes = 8 + target.minutes + program.lifts.reduce((sum, e) => sum + 1 + (e.sets * e.reps * 3 + (e.sets - 1) * e.rest) / 60, 0)
@@ -445,9 +449,9 @@ function BodyForm({ body, onSave }: { body: BodyCheckIn; onSave: (next: BodyChec
 }
 
 type Missed = { date: Date; title: string; reason?: SkipReason }
-function TodayView({ today, program, draft, skipped, missed, target, feedback, completed, onStart, onSkip, onRestore, onPlan }: {
-  today: Date; program: DayPlan; draft: Draft | null; skipped?: Skips[string]; missed: Missed[]; target: Treadmill; feedback: string; completed: boolean;
-  onStart: () => void; onSkip: () => void; onRestore: () => void; onPlan: () => void
+function TodayView({ today, program, draft, skipped, missed, target, feedback, completed, isOverriddenToday, onStart, onSkip, onRestore, onPlan, onAddTodayLift, onRemoveTodayLift, onResetToday }: {
+  today: Date; program: DayPlan; draft: Draft | null; skipped?: Skips[string]; missed: Missed[]; target: Treadmill; feedback: string; completed: boolean; isOverriddenToday: boolean;
+  onStart: () => void; onSkip: () => void; onRestore: () => void; onPlan: () => void; onAddTodayLift: () => void; onRemoveTodayLift: (index: number) => void; onResetToday: () => void
 }) {
   const plan = draft || program.mode === 'train'
   const title = draft ? draft.title ?? splitTitle(draft.plan) : program.title
@@ -488,15 +492,22 @@ function TodayView({ today, program, draft, skipped, missed, target, feedback, c
     </section>
     {plan && <>
       <section className={`${panel} px-4 sm:px-5`} aria-labelledby="exercise-preview">
-        <div className="flex min-h-[62px] items-center justify-between gap-2 border-b border-line">
-          <h2 id="exercise-preview" className="flex items-center gap-2 text-[17px] font-bold tracking-tight"><Icon name="list" size={19} className="text-accent" /> Daftar Latihan</h2>
-          <span className="shrink-0 text-sm text-muted">Set × Reps</span>
+        <div className="flex min-h-[62px] flex-wrap items-center justify-between gap-2 border-b border-line py-2">
+          <div>
+            <h2 id="exercise-preview" className="flex items-center gap-2 text-[17px] font-bold tracking-tight"><Icon name="list" size={19} className="text-accent" /> Daftar Latihan</h2>
+            {isOverriddenToday && <p className="text-xs text-accent mt-0.5">Diubah khusus hari ini (jadwal minggu depan tetap normal) · <button type="button" onClick={onResetToday} className="underline hover:text-bright">Reset</button></p>}
+          </div>
+          <div className="flex items-center gap-2">
+            {!draft && <button type="button" onClick={onAddTodayLift} className={`${ghost} px-2 text-xs text-accent`}><Icon name="plus" size={15} /> Khusus Hari Ini</button>}
+            <span className="shrink-0 text-sm text-muted">Set × Reps</span>
+          </div>
         </div>
         <ol className="divide-y divide-line">
           {preview.map((e, i) => <li key={e.name} className="flex min-h-[59px] items-center gap-3 py-2">
             <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg border text-sm font-semibold ${e.checked ? 'border-[#235442] bg-[#10271F] text-accent' : 'border-line bg-raised text-muted'}`}>{e.checked ? <Icon name="check" size={16} /> : String(i + 1).padStart(2, '0')}</span>
             <div className="min-w-0 flex-1"><p className="text-sm font-bold">{e.name}{e.checked && <span className="sr-only">, selesai</span>}</p><p className={`mt-0.5 ${label}`}>{e.target}</p></div>
             <span className="shrink-0 rounded-md border border-line bg-ink px-2.5 py-1 text-sm font-semibold">{e.sets} <span className="text-muted">×</span> {e.reps}</span>
+            {!draft && isOverriddenToday && <button type="button" onClick={() => onRemoveTodayLift(i)} aria-label={`Hapus ${e.name} khusus hari ini`} className="grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-raised hover:text-[#F5A8AF]"><Icon name="close" size={15} /></button>}
           </li>)}
         </ol>
       </section>
@@ -590,7 +601,7 @@ function ExercisePicker({ work, swap, onChoose }: { work: Work[]; swap?: number;
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
   const muscles = ['Semua', 'Dada', 'Punggung', 'Bahu', 'Lengan', 'Kaki']
-  const patternChoices = ['Dorong horizontal', 'Dorong miring (30°)', 'Isolasi dada', 'Dorong vertikal', 'Abduksi bahu', 'Bahu belakang', 'Tarik vertikal', 'Tarik horizontal', 'Dominan lutut', 'Hip hinge', 'Fleksi lutut', 'Fleksi siku', 'Ekstensi siku', 'Fleksi tulang belakang']
+  const patternChoices = ['Dorong horizontal', 'Dorong miring (30°)', 'Isolasi dada', 'Dorong vertikal', 'Abduksi bahu', 'Bahu belakang', 'Tarik vertikal', 'Tarik horizontal', 'Dominan lutut', 'Hip hinge', 'Fleksi lutut', 'Adduksi pinggul', 'Abduksi pinggul', 'Fleksi siku', 'Ekstensi siku', 'Fleksi tulang belakang']
   const other = work.filter((_, i) => i !== swap)
   const matches = catalog.filter(e => (muscle === 'Semua' || muscle === e.muscle) && `${e.name} ${e.target} ${e.pattern} ${e.muscle}`.toLowerCase().includes(query.trim().toLowerCase()) && !work.some(w => w.name === e.name))
 
@@ -1157,7 +1168,7 @@ function Sheet({ title, children, onClose }: { title: string; children: ReactNod
   </div>
 }
 type InstallEvent = Event & { prompt: () => Promise<unknown>; userChoice: Promise<{ outcome: string }> }
-type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
+type SheetState = PlanSheet | { type: 'install' | 'history' | 'guide' | 'discard' | 'body' | 'skip' | 'finish' | 'import-backup' | 'demo' | 'account' | 'today-add' } | { type: 'log'; log: Log } | { type: 'menu' | 'science'; index: number } | { type: 'picker'; swap?: number }
 
 export default function App() {
   const [tab, setTab] = useState(0)
@@ -1167,6 +1178,7 @@ export default function App() {
   const [skips, setSkips] = useState(() => load<Skips>('gympulse-skips-v1', () => ({})))
   const [overrides] = useState(() => load<ScheduleOverrides>('gympulse-schedule-v1', () => ({})))
   const [revisions, setRevisions] = useState(() => load<PlanRevisions>('gympulse-week-v1', () => ({})))
+  const [dayOverrides, setDayOverrides] = useState(() => load<Record<string, DayPlan>>('gympulse-today-overrides-v1', () => ({})))
   const [body, setBody] = useState(() => load(bodyKey, () => defaultBody))
   const [today, setToday] = useState(day)
   const [sheet, setSheet] = useState<SheetState | null>(null)
@@ -1186,9 +1198,10 @@ export default function App() {
       localStorage.setItem(logsKey, JSON.stringify(logs))
       localStorage.setItem('gympulse-draft-v1', JSON.stringify(draft))
       localStorage.setItem('gympulse-week-v1', JSON.stringify(revisions))
+      localStorage.setItem('gympulse-today-overrides-v1', JSON.stringify(dayOverrides))
       localStorage.setItem('gympulse-skips-v1', JSON.stringify(skips))
     } catch { /* app still works for this session */ }
-  }, [logs, draft, revisions, skips])
+  }, [logs, draft, revisions, dayOverrides, skips])
   useEffect(() => {
     const refresh = () => setToday(previous => dateKey(previous) === dateKey(day()) ? previous : day())
     const timer = window.setInterval(refresh, 30000)
@@ -1276,9 +1289,10 @@ export default function App() {
   }, [])
   const sorted = [...logs].sort((a, b) => b.date.localeCompare(a.date))
   const week = weekdays.map((_, i) => revisions[i]?.[0]?.program ?? defaultProgram(i))
-  const program = programForDate(today, revisions, overrides)
+  const program = programForDate(today, revisions, overrides, dayOverrides)
   const chosen = program.mode === 'train' ? program.base : null
   const todayKey = dateKey(today)
+  const isOverriddenToday = Boolean(dayOverrides[todayKey])
   const skipped = chosen !== null && skips[todayKey]?.plan === chosen ? skips[todayKey] : undefined
   const completed = sorted.some(log => log.plan === chosen && dateKey(new Date(log.date)) === todayKey)
   const trackingDates = [...sorted.map(log => dateKey(new Date(log.date))), ...Object.keys(skips)]
@@ -1459,7 +1473,7 @@ export default function App() {
   }
   const exerciseInSheet = draft && (sheet?.type === 'menu' || sheet?.type === 'science') ? draft.work[sheet.index] : undefined
   const planInSheet = sheet && 'date' in sheet ? week[dayIndex(sheet.date)] : undefined
-  const sheetTitle = sheet?.type === 'account' ? 'Akun & Sinkronisasi' : sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
+  const sheetTitle = sheet?.type === 'today-add' ? 'Tambah Khusus Hari Ini' : sheet?.type === 'account' ? 'Akun & Sinkronisasi' : sheet?.type === 'import-backup' ? 'Import Backup' : sheet?.type === 'demo' ? 'Muat Data Demo' : sheet?.type === 'plan-name' ? 'Edit Nama Split' : sheet?.type === 'plan-treadmill' ? 'Target Treadmill' : sheet?.type === 'plan-recovery' ? 'Rencana Pemulihan' : sheet?.type === 'plan-add' ? 'Tambah Latihan' : sheet?.type === 'plan-lift' ? planInSheet?.lifts[sheet.index]?.name ?? 'Edit Latihan' : sheet?.type === 'log' ? sheet.log.title ?? plans[sheet.log.plan].name : sheet?.type === 'picker' ? (sheet.swap === undefined ? 'Tambah Latihan' : 'Tukar Latihan') : sheet?.type === 'menu' ? (exerciseInSheet?.name ?? 'Opsi Latihan') : sheet?.type === 'science' ? 'Catatan Sains' : sheet?.type === 'finish' ? 'Selesaikan Sesi' : sheet?.type === 'skip' ? 'Lewati Hari Ini' : sheet?.type === 'install' ? 'Instal GymPulse' : sheet?.type === 'history' ? 'Riwayat Latihan' : sheet?.type === 'discard' ? 'Batalkan sesi ini?' : sheet?.type === 'body' ? 'Catat Berat' : 'Panduan Hipertrofi'
   return <>
     {showOnboarding && <SplitOnboarding userName={authUser?.user_metadata?.full_name || authUser?.email} onComplete={handleCompleteOnboarding} onSkip={() => setShowOnboarding(false)} />}
     {focusMode && draft ? <WorkoutView draft={draft} elapsed={elapsed} restLeft={restLeft} done={done} all={all} target={target}
@@ -1509,7 +1523,13 @@ export default function App() {
         </div>
       </div>}
 
-      {tab === 1 && <TodayView today={today} program={program} draft={draft} skipped={skipped} missed={missed} target={target} feedback={feedback} completed={completed} onStart={start} onSkip={() => { setFeedback(''); setSheet({ type: 'skip' }) }} onPlan={() => navigate(2)} onRestore={() => { setSkips(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== todayKey))); setFeedback('Jadwal hari ini dipulihkan.') }} />}
+      {tab === 1 && <TodayView today={today} program={program} draft={draft} skipped={skipped} missed={missed} target={target} feedback={feedback} completed={completed} isOverriddenToday={isOverriddenToday} onStart={start} onSkip={() => { setFeedback(''); setSheet({ type: 'skip' }) }} onPlan={() => navigate(2)} onRestore={() => { setSkips(current => Object.fromEntries(Object.entries(current).filter(([key]) => key !== todayKey))); setFeedback('Jadwal hari ini dipulihkan.') }} onAddTodayLift={() => setSheet({ type: 'today-add' })} onRemoveTodayLift={idx => {
+        const nextLifts = program.lifts.filter((_, i) => i !== idx)
+        setDayOverrides(current => ({ ...current, [todayKey]: { ...program, lifts: nextLifts } }))
+      }} onResetToday={() => {
+        setDayOverrides(current => Object.fromEntries(Object.entries(current).filter(([k]) => k !== todayKey)))
+        setFeedback('Menu hari ini dikembalikan ke jadwal mingguan normal.')
+      }} />}
 
       {tab === 2 && <PlanView today={today} week={week} overrides={overrides} revisions={revisions} logs={sorted} onChange={editProgram} onSheet={setSheet} onGuide={() => setSheet({ type: 'guide' })} />}
 
@@ -1526,6 +1546,18 @@ export default function App() {
     {sheet && <Sheet title={sheetTitle} onClose={() => setSheet(null)}>
       {sheet.type === 'import-backup' && <BackupForm logs={logs} onImport={importHistory} />}
       {sheet.type === 'demo' && <DemoForm hasDemo={logs.some(isDemo)} onApply={applyDemo} />}
+      {sheet.type === 'today-add' && <ExercisePicker work={program.lifts.map(lift => ({ name: lift.name, muscle: '', sets: [] }))} onChoose={exercise => {
+        setDayOverrides(current => ({
+          ...current,
+          [todayKey]: {
+            ...program,
+            mode: 'train',
+            lifts: [...program.lifts, { name: exercise.name, sets: exercise.sets ?? 3, reps: exercise.reps, rest: exercise.rest }],
+          },
+        }))
+        setSheet(null)
+        setFeedback(`${exercise.name} ditambahkan khusus untuk hari ini.`)
+      }} />}
       {sheet.type === 'plan-add' && planInSheet && <ExercisePicker work={planInSheet.lifts.map(lift => ({ name: lift.name, muscle: '', sets: [] }))} onChoose={exercise => { editProgram(sheet.date, { ...planInSheet, lifts: [...planInSheet.lifts, { name: exercise.name, sets: 3, reps: exercise.reps, rest: exercise.rest }] }); setSheet(null) }} />}
       {(sheet.type === 'plan-name' || sheet.type === 'plan-lift' || sheet.type === 'plan-treadmill' || sheet.type === 'plan-recovery') && planInSheet && <PlanForm sheet={sheet} program={planInSheet} logs={sorted} onSave={next => { editProgram(sheet.date, next); setSheet(null) }} />}
       {sheet.type === 'skip' && <form onSubmit={skipToday} className="space-y-3">
