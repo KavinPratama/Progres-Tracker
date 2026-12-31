@@ -1224,17 +1224,25 @@ export default function App() {
   useEffect(() => {
     if (!supabase) return
     let active = true
+    let lastHydratedId: string | null = null
 
     async function hydrateCloud(user: User) {
+      if (lastHydratedId === user.id) return
+      lastHydratedId = user.id
       setSyncing(true)
       try {
-        const [profile, cloudPlans, cloudLogs, cloudWeight] = await Promise.all([
+        const [profileRes, plansRes, logsRes, weightRes] = await Promise.allSettled([
           fetchUserProfile(user.id),
           fetchWorkoutPlans(user.id),
           fetchWorkoutSessions(user.id),
           fetchLatestWeightEntry(user.id),
         ])
         if (!active) return
+
+        const profile = profileRes.status === 'fulfilled' ? profileRes.value : null
+        const cloudPlans = plansRes.status === 'fulfilled' ? plansRes.value : {}
+        const cloudLogs = logsRes.status === 'fulfilled' ? logsRes.value : []
+        const cloudWeight = weightRes.status === 'fulfilled' ? weightRes.value : null
 
         const hasPlans = Object.keys(cloudPlans).length > 0
         if (hasPlans) {
@@ -1246,7 +1254,8 @@ export default function App() {
           setRevisions(nextRev)
         }
 
-        if (!profile?.onboarding_completed && !hasPlans) {
+        const localOnboarded = localStorage.getItem(`gympulse-onboarded-${user.id}`) === '1'
+        if (!profile?.onboarding_completed && !hasPlans && !localOnboarded) {
           setShowOnboarding(true)
         }
 
@@ -1262,6 +1271,11 @@ export default function App() {
           setBody(cloudWeight)
           localStorage.setItem(bodyKey, JSON.stringify(cloudWeight))
         }
+
+        const anyFailed = [profileRes, plansRes, logsRes, weightRes].some(r => r.status === 'rejected')
+        if (anyFailed) {
+          setFeedback('Sebagian data cloud tertunda, data lokal tetap aman.')
+        }
       } catch {
         if (active) setFeedback('Sinkronisasi cloud tertunda, data lokal tetap aman.')
       } finally {
@@ -1269,17 +1283,14 @@ export default function App() {
       }
     }
 
-    void supabase.auth.getSession().then(({ data }) => {
-      const user = data.session?.user ?? null
-      if (!active) return
-      setAuthUser(user)
-      if (user) void hydrateCloud(user)
-    })
-
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       const user = session?.user ?? null
       setAuthUser(user)
-      if (user) void hydrateCloud(user)
+      if (user) {
+        void hydrateCloud(user)
+      } else {
+        lastHydratedId = null
+      }
     })
 
     return () => {
@@ -1445,6 +1456,7 @@ export default function App() {
     setFeedback('Jadwal latihanmu berhasil diatur!')
 
     if (authUser) {
+      try { localStorage.setItem(`gympulse-onboarded-${authUser.id}`, '1') } catch { /* ignore */ }
       try {
         await Promise.all([
           saveAllWorkoutPlans(authUser.id, weekPlans),
