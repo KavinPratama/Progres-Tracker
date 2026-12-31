@@ -71,51 +71,62 @@ export default async function handler(req: IncomingRequest, res: OutgoingRespons
     return
   }
 
-  const model = process.env.OPENROUTER_MODEL || 'openrouter/free'
+  const configuredModel = process.env.OPENROUTER_MODEL || 'openrouter/free'
+  const candidateModels = [...new Set([
+    configuredModel,
+    'openrouter/free',
+    'google/gemini-2.0-flash-exp:free',
+    'meta-llama/llama-3.3-70b-instruct:free',
+  ])]
 
   try {
-    const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'HTTP-Referer': process.env.APP_URL || 'https://gympulse.app',
-        'X-Title': 'GymPulse AI Coach',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.4,
-        max_tokens: 450,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: buildUserPrompt(body.action, body.context) },
-        ],
-      }),
-    })
+    let lastError = 'Gagal menghubungi OpenRouter API.'
+    let lastStatus = 502
 
-    const data = (await upstream.json()) as {
-      choices?: { message?: { content?: string } }[]
-      model?: string
-      error?: { message?: string }
-    }
-
-    if (!upstream.ok) {
-      res.status(upstream.status).json({
-        error: data?.error?.message || 'Gagal menghubungi OpenRouter API.',
+    for (const model of candidateModels) {
+      const upstream = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'HTTP-Referer': process.env.APP_URL || 'https://progres-tracker-red.vercel.app',
+          'X-Title': 'GymPulse AI Coach',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.4,
+          max_tokens: 450,
+          messages: [
+            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'user', content: buildUserPrompt(body.action, body.context) },
+          ],
+        }),
       })
-      return
+
+      const data = (await upstream.json()) as {
+        choices?: { message?: { content?: string } }[]
+        model?: string
+        error?: { message?: string }
+      }
+
+      if (upstream.ok) {
+        const reply = data?.choices?.[0]?.message?.content?.trim()
+        if (reply) {
+          res.status(200).json({
+            reply,
+            modelUsed: data.model || model,
+          })
+          return
+        }
+      } else {
+        lastStatus = upstream.status
+        lastError = data?.error?.message || lastError
+        // Stop immediately on auth error (invalid key)
+        if (upstream.status === 401 || upstream.status === 403) break
+      }
     }
 
-    const reply = data?.choices?.[0]?.message?.content?.trim()
-    if (!reply) {
-      res.status(502).json({ error: 'AI tidak mengembalikan jawaban.' })
-      return
-    }
-
-    res.status(200).json({
-      reply,
-      modelUsed: data.model || model,
-    })
+    res.status(lastStatus).json({ error: lastError })
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan server.'
     res.status(500).json({ error: message })
