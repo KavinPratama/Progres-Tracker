@@ -75,8 +75,9 @@ export default async function handler(req: IncomingRequest, res: OutgoingRespons
   const candidateModels = [...new Set([
     configuredModel,
     'openrouter/free',
-    'google/gemini-2.0-flash-exp:free',
-    'meta-llama/llama-3.3-70b-instruct:free',
+    'google/gemma-4-31b-it:free',
+    'google/gemma-4-26b-a4b-it:free',
+    'nvidia/nemotron-3.5-lightning:free',
   ])]
 
   try {
